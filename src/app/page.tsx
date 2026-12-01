@@ -1,69 +1,477 @@
-import Image from "next/image";
+
+"use client";
+
+import { useEffect, useState } from "react";
+
+type ParkingRecord = {
+  id: string;
+  mallName: string;
+  floor: string;
+  zone: string;
+  bay: string;
+  notes: string;
+  parkedAt: string;
+  completedAt?: string;
+};
+
+const STORAGE_KEY = "parkpal-parking-records";
 
 export default function Home() {
+  const [records, setRecords] = useState<ParkingRecord[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [currentTime, setCurrentTime] = useState(Date.now());
+
+  const [mallName, setMallName] = useState("");
+  const [floor, setFloor] = useState("");
+  const [zone, setZone] = useState("");
+  const [bay, setBay] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const [error, setError] = useState("");
+
+  // Load saved parking records when the page opens.
+  useEffect(() => {
+    const savedRecords = localStorage.getItem(STORAGE_KEY);
+
+    if (savedRecords) {
+      try {
+        setRecords(JSON.parse(savedRecords));
+      } catch {
+        setRecords([]);
+      }
+    }
+
+    setLoaded(true);
+  }, []);
+
+  // Save records whenever they change.
+  useEffect(() => {
+    if (loaded) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+  }, [records, loaded]);
+
+  // Refresh the parking timer every 30 seconds.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 30000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  const activeParking = records.find(
+    (record) => !record.completedAt
+  );
+
+  const parkingHistory = records.filter(
+    (record) => record.completedAt
+  );
+
+  function handleSave(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+
+    if (!mallName.trim() || !floor.trim() || !zone.trim() || !bay.trim()) {
+      setError("Please complete the mall, floor, zone and parking bay fields.");
+      return;
+    }
+
+    if (activeParking) {
+      setError("You already have an active parking session. Complete it before saving another one.");
+      return;
+    }
+
+    const newRecord: ParkingRecord = {
+      id: crypto.randomUUID(),
+      mallName: mallName.trim(),
+      floor: floor.trim(),
+      zone: zone.trim(),
+      bay: bay.trim(),
+      notes: notes.trim(),
+      parkedAt: new Date().toISOString(),
+    };
+
+    setRecords((previous) => [newRecord, ...previous]);
+
+    setMallName("");
+    setFloor("");
+    setZone("");
+    setBay("");
+    setNotes("");
+  }
+
+  function handleComplete(id: string) {
+    const confirmed = window.confirm(
+      "Have you collected your car and want to complete this parking session?"
+    );
+
+    if (!confirmed) return;
+
+    setRecords((previous) =>
+      previous.map((record) =>
+        record.id === id
+          ? { ...record, completedAt: new Date().toISOString() }
+          : record
+      )
+    );
+  }
+
+  function handleDelete(id: string) {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this parking record?"
+    );
+
+    if (!confirmed) return;
+
+    setRecords((previous) =>
+      previous.filter((record) => record.id !== id)
+    );
+  }
+
+  function formatDate(date: string) {
+    return new Date(date).toLocaleString("en-MY", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  }
+
+  function getDuration(start: string, end?: string) {
+    const startTime = new Date(start).getTime();
+    const endTime = end
+      ? new Date(end).getTime()
+      : currentTime;
+
+    const totalMinutes = Math.max(
+      0,
+      Math.floor((endTime - startTime) / 60000)
+    );
+
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+
+    if (hours === 0) return `${minutes} min`;
+    return `${hours} hr ${minutes} min`;
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="min-h-screen bg-slate-50 text-slate-900">
+      {/* Navigation */}
+      <nav className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
+          <a href="#" className="flex items-center gap-2">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-xl text-white">
+              P
+            </span>
+            <span className="text-xl font-bold tracking-tight">
+              Park<span className="text-blue-600">Pal</span>
+            </span>
+          </a>
+
+          <span className="text-sm font-medium text-slate-500">
+            Your personal parking assistant
+          </span>
+        </div>
+      </nav>
+
+      <div className="mx-auto max-w-5xl px-5 py-10">
+        {/* Welcome section */}
+        <section className="mb-9">
+          <p className="mb-2 text-sm font-semibold uppercase tracking-wider text-blue-600">
+            Welcome to ParkPal
           </p>
+
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            Never forget where you parked.
+          </h1>
+
+          <p className="mt-3 max-w-2xl leading-7 text-slate-600">
+            Save your parking location and find your car easily when
+            you are ready to leave.
+          </p>
+        </section>
+
+        {/* Main content */}
+        <div className="grid gap-8 lg:grid-cols-5">
+          {/* Parking form */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-3">
+            <div className="mb-6">
+              <h2 className="text-xl font-bold">
+                Save Your Parking Location
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Enter the details of where you parked your car.
+              </p>
+            </div>
+
+            <form onSubmit={handleSave} className="space-y-5">
+              <div>
+                <label htmlFor="mallName" className="mb-2 block text-sm font-semibold">
+                  Shopping Mall <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="mallName"
+                  type="text"
+                  placeholder="e.g. Pavilion Kuala Lumpur"
+                  value={mallName}
+                  onChange={(event) => setMallName(event.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="floor" className="mb-2 block text-sm font-semibold">
+                    Parking Floor <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="floor"
+                    type="text"
+                    placeholder="e.g. P3"
+                    value={floor}
+                    onChange={(event) => setFloor(event.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="zone" className="mb-2 block text-sm font-semibold">
+                    Parking Zone <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="zone"
+                    type="text"
+                    placeholder="e.g. Orange"
+                    value={zone}
+                    onChange={(event) => setZone(event.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="bay" className="mb-2 block text-sm font-semibold">
+                  Parking Bay <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="bay"
+                  type="text"
+                  placeholder="e.g. A-128"
+                  value={bay}
+                  onChange={(event) => setBay(event.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="notes" className="mb-2 block text-sm font-semibold">
+                  Notes / Nearby Landmark
+                </label>
+                <textarea
+                  id="notes"
+                  rows={3}
+                  placeholder="e.g. Near the lift, beside the red pillar..."
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  className="w-full resize-none rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+
+              {error && (
+                <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={!loaded || !!activeParking}
+                className="w-full rounded-xl bg-blue-600 px-5 py-3.5 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-400"
+              >
+                {activeParking ? "Complete Current Parking First" : "Save Parking Location"}
+              </button>
+
+              <p className="text-xs text-slate-400">
+                * Required fields
+              </p>
+            </form>
+          </section>
+
+          {/* Current parking */}
+          <section className="lg:col-span-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mb-5 flex items-center justify-between">
+                <h2 className="text-xl font-bold">My Current Parking</h2>
+                <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">
+                  {activeParking ? "Active" : "No active parking"}
+                </span>
+              </div>
+
+              {activeParking ? (
+                <div>
+                  <div className="mb-5 rounded-xl bg-blue-50 p-4">
+                    <p className="text-sm font-medium text-blue-700">
+                      Currently parked at
+                    </p>
+                    <h3 className="mt-1 text-xl font-bold text-slate-900">
+                      {activeParking.mallName}
+                    </h3>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Parked {formatDate(activeParking.parkedAt)}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <p className="text-xs font-medium text-slate-500">
+                        FLOOR
+                      </p>
+                      <p className="mt-1 text-lg font-bold">
+                        {activeParking.floor}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl bg-slate-50 p-4">
+                      <p className="text-xs font-medium text-slate-500">
+                        ZONE
+                      </p>
+                      <p className="mt-1 text-lg font-bold">
+                        {activeParking.zone}
+                      </p>
+                    </div>
+
+                    <div className="col-span-2 rounded-xl bg-slate-50 p-4">
+                      <p className="text-xs font-medium text-slate-500">
+                        PARKING BAY
+                      </p>
+                      <p className="mt-1 text-2xl font-bold text-blue-600">
+                        {activeParking.bay}
+                      </p>
+                    </div>
+                  </div>
+
+                  {activeParking.notes && (
+                    <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-4">
+                      <p className="text-xs font-semibold text-slate-500">
+                        ADDITIONAL NOTES
+                      </p>
+                      <p className="mt-1 text-sm text-slate-700">
+                        {activeParking.notes}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="mt-5 rounded-xl bg-slate-900 p-4 text-white">
+                    <p className="text-sm text-slate-300">
+                      Parking duration
+                    </p>
+                    <p className="mt-1 text-3xl font-bold">
+                      {getDuration(activeParking.parkedAt)}
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() => handleComplete(activeParking.id)}
+                    className="mt-5 w-full rounded-xl border border-green-600 px-4 py-3 font-semibold text-green-700 transition hover:bg-green-50"
+                  >
+                    I have Collected My Car
+                  </button>
+                </div>
+              ) : (
+                <div className="py-10 text-center">
+                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-3xl">
+                    🚗
+                  </div>
+                  <h3 className="mt-4 font-semibold">
+                    No parking location saved
+                  </h3>
+                  <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-slate-500">
+                    Fill in the parking form to save your current location.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 rounded-2xl bg-blue-600 p-5 text-white">
+              <p className="text-sm font-medium text-blue-100">
+                ParkPal Reminder
+              </p>
+              <p className="mt-2 text-lg font-bold">
+                Remember your floor, zone and bay number.
+              </p>
+              <p className="mt-2 text-sm leading-6 text-blue-100">
+                A little reminder now can save you a lot of time later.
+              </p>
+            </div>
+          </section>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+
+        {/* Parking history */}
+        <section className="mt-10">
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <h2 className="text-2xl font-bold">Parking History</h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Your previously saved parking locations.
+              </p>
+            </div>
+
+            <span className="rounded-full bg-slate-200 px-3 py-1 text-sm font-semibold text-slate-700">
+              {parkingHistory.length} records
+            </span>
+          </div>
+
+          {parkingHistory.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <p className="font-medium text-slate-600">
+                No parking history yet.
+              </p>
+              <p className="mt-1 text-sm text-slate-400">
+                Your completed parking sessions will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {parkingHistory.map((record) => (
+                <div
+                  key={record.id}
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <h3 className="font-bold">{record.mallName}</h3>
+                    <p className="mt-1 text-sm text-slate-600">
+                      {record.floor} · {record.zone} · Bay {record.bay}
+                    </p>
+                    <p className="mt-2 text-xs text-slate-400">
+                      {formatDate(record.parkedAt)}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Duration: {getDuration(record.parkedAt, record.completedAt)}
+                    </p>
+                    {record.notes && (
+                      <p className="mt-2 text-sm text-slate-500">
+                        Notes: {record.notes}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={() => handleDelete(record.id)}
+                    className="rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50"
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Footer */}
+        <footer className="mt-12 border-t border-slate-200 py-6 text-center text-sm text-slate-400">
+          © 2026 ParkPal. Your personal parking assistant.
+        </footer>
+      </div>
+    </main>
   );
 }
