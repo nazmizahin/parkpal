@@ -55,6 +55,9 @@ export default function Home() {
   const [bay, setBay] = useState("");
   const [notes, setNotes] = useState("");
 
+  const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+
   const [error, setError] = useState("");
 
   async function handleLogout() {
@@ -162,6 +165,16 @@ export default function Home() {
     return () => clearInterval(timer);
   }, []);
 
+  // Clean up temporary parking photo preview URL.
+  useEffect(() => {
+    return () => {
+      if (photoPreview) {
+        URL.revokeObjectURL(photoPreview);
+      }
+    };
+  }, [photoPreview]);
+
+
   const activeParking = records.find(
     (record) => !record.completedAt
   );
@@ -189,23 +202,61 @@ export default function Home() {
     return;
   }
 
-  const { data, error } = await supabase
-    .from("parking_sessions")
-    .insert({
-      user_id: userId,
-      mall_name: mallName.trim(),
-      parking_floor: floor.trim(),
-      parking_zone: zone.trim(),
-      parking_bay: bay.trim(),
-      notes: notes.trim(),
-    })
-    .select("*")
-    .single();
+  let photoPath: string | null = null;
 
-  if (error) {
-    setError(error.message);
+// Upload photo if the user selected one
+if (selectedPhoto) {
+  const fileExtension =
+    selectedPhoto.type === "image/png"
+      ? "png"
+      : selectedPhoto.type === "image/webp"
+      ? "webp"
+      : "jpg";
+
+  const fileName = `${crypto.randomUUID()}.${fileExtension}`;
+
+  // Each user's photos are stored in their own folder
+  photoPath = `${userId}/${fileName}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("parking-photos")
+    .upload(photoPath, selectedPhoto, {
+      contentType: selectedPhoto.type,
+      upsert: false,
+    });
+
+  if (uploadError) {
+    setError(`Photo upload failed: ${uploadError.message}`);
     return;
   }
+}
+
+// Insert parking record into Supabase
+const { data, error } = await supabase
+  .from("parking_sessions")
+  .insert({
+    user_id: userId,
+    mall_name: mallName.trim(),
+    parking_floor: floor.trim(),
+    parking_zone: zone.trim(),
+    parking_bay: bay.trim(),
+    notes: notes.trim(),
+    photo_path: photoPath,
+  })
+  .select("*")
+  .single();
+
+// Remove uploaded photo if database insertion fails
+if (error) {
+  if (photoPath) {
+    await supabase.storage
+      .from("parking-photos")
+      .remove([photoPath]);
+  }
+
+  setError(error.message);
+  return;
+}
 
   setRecords((previous) => [
     convertParkingRow(data as ParkingRow),
@@ -217,6 +268,9 @@ export default function Home() {
   setZone("");
   setBay("");
   setNotes("");
+
+  setSelectedPhoto(null);
+  setPhotoPreview(null);
 }
 
   async function handleComplete(id: string) {
@@ -271,6 +325,36 @@ export default function Home() {
   setRecords((previous) =>
     previous.filter((record) => record.id !== id)
   );
+}
+
+  function handlePhotoChange(
+  event: React.ChangeEvent<HTMLInputElement>
+) {
+  const file = event.target.files?.[0];
+
+  if (!file) return;
+
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+  ];
+
+  if (!allowedTypes.includes(file.type)) {
+    setError("Please upload a JPG, PNG, or WEBP image.");
+    event.target.value = "";
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    setError("Photo size must not exceed 5 MB.");
+    event.target.value = "";
+    return;
+  }
+
+  setError("");
+  setSelectedPhoto(file);
+  setPhotoPreview(URL.createObjectURL(file));
 }
 
   function formatDate(date: string) {
@@ -444,6 +528,63 @@ export default function Home() {
                   onChange={(event) => setNotes(event.target.value)}
                   className="w-full resize-none rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
+              </div>
+
+              <div className="space-y-2">
+                <label
+                  htmlFor="parkingPhoto"
+                  className="block text-sm font-medium text-gray-700"
+                >
+                  Parking Photo (Optional)
+                </label>
+
+                <input
+                  id="parkingPhoto"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handlePhotoChange}
+                  className="block w-full text-sm text-gray-600
+                    file:mr-4 file:rounded-lg file:border-0
+                   file:bg-blue-50 file:px-4 file:py-2
+                    file:font-medium file:text-blue-700
+                   hover:file:bg-blue-100"
+                />
+
+                <p className="text-xs text-gray-500">
+                  Upload a photo of your parking bay, pillar, or nearby landmark.
+                  Maximum size: 5 MB.
+                </p>
+
+                {photoPreview && (
+                  <div className="mt-3">
+                    <p className="mb-2 text-sm font-medium text-gray-700">
+                      Photo Preview
+                    </p>
+
+                    <img
+                      src={photoPreview}
+                      alt="Parking location preview"
+                      className="h-48 w-full rounded-xl border object-cover"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPhoto(null);
+                        setPhotoPreview(null);
+
+                        const input = document.getElementById(
+                        "parkingPhoto"
+                        ) as HTMLInputElement | null;
+
+                        if (input) input.value = "";
+                      }}
+                      className="mt-2 text-sm text-red-600 hover:underline"
+                    >
+                      Remove Photo
+                    </button>
+                  </div>
+                )}
               </div>
 
               {error && (
