@@ -64,6 +64,8 @@ export default function Home() {
 
   const [error, setError] = useState("");
 
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   async function handleLogout() {
   const { error } = await supabase.auth.signOut();
 
@@ -464,47 +466,124 @@ async function handleDelete(id: string) {
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
       {/* Navigation */}
-      <nav className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-xl text-white">
-              P
-            </span>
+<nav className="border-b border-slate-200 bg-white">
+  <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-5 sm:py-4">
+    {/* Logo */}
+    <Link href="/" className="flex items-center gap-2">
+      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-xl text-white">
+        P
+      </span>
 
-            <span className="text-xl font-bold tracking-tight">
-              Park<span className="text-blue-600">Pal</span>
-            </span>
+      <span className="text-xl font-bold tracking-tight">
+        Park<span className="text-blue-600">Pal</span>
+      </span>
+    </Link>
+
+    {/* Desktop Navigation */}
+    <div className="hidden items-center gap-4 sm:flex">
+      <span className="text-sm font-medium text-slate-500">
+        Your personal parking assistant
+      </span>
+
+      {userEmail ? (
+        <>
+          <span className="text-sm font-medium text-slate-700">
+            {userEmail}
+          </span>
+
+          <button
+            onClick={handleLogout}
+            className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+          >
+            Logout
+          </button>
+        </>
+      ) : (
+        <Link
+          href="/login"
+          className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+        >
+          Login
+        </Link>
+      )}
+    </div>
+
+    {/* Mobile Menu Button */}
+    <button
+      type="button"
+      onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+      aria-label="Toggle navigation menu"
+      aria-expanded={mobileMenuOpen}
+      className="rounded-lg border border-slate-200 p-2 text-slate-700 sm:hidden"
+    >
+      {mobileMenuOpen ? (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          className="h-6 w-6"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M6 18L18 6M6 6l12 12"
+          />
+        </svg>
+      ) : (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          className="h-6 w-6"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M4 6h16M4 12h16M4 18h16"
+          />
+        </svg>
+      )}
+    </button>
+  </div>
+
+  {/* Mobile Dropdown */}
+  {mobileMenuOpen && (
+    <div className="border-t border-slate-200 bg-white px-4 py-4 sm:hidden">
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-slate-500">
+          Your personal parking assistant
+        </p>
+
+        {userEmail && (
+          <p className="break-all text-sm font-medium text-slate-700">
+            {userEmail}
+          </p>
+        )}
+
+        {userEmail ? (
+          <button
+            onClick={handleLogout}
+            className="w-full rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+          >
+            Logout
+          </button>
+        ) : (
+          <Link
+            href="/login"
+            onClick={() => setMobileMenuOpen(false)}
+            className="w-full rounded-xl bg-blue-600 px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-blue-700"
+          >
+            Login
           </Link>
-
-          <div className="flex items-center gap-4">
-            <span className="hidden text-sm font-medium text-slate-500 sm:block">
-              Your personal parking assistant
-            </span>
-
-            {userEmail ? (
-              <>
-                <span className="hidden text-sm font-medium text-slate-700 sm:block">
-                  {userEmail}
-                </span>
-
-                <button
-                  onClick={handleLogout}
-                  className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
-                >
-                  Logout
-                </button>
-              </>
-            ) : (
-              <Link
-                href="/login"
-                className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
-              >
-                Login
-            </Link>
-            )}
-          </div>
-        </div>
-      </nav>
+        )}
+      </div>
+    </div>
+  )}
+</nav>
 
       <div className="mx-auto max-w-5xl px-5 py-10">
         {/* Welcome section */}
@@ -536,7 +615,7 @@ async function handleDelete(id: string) {
               </p>
             </div>
 
-            <form onSubmit={handleSave} className="space-y-5">
+            <form onSubmit={handleSave} className="space-y-4 sm:space-y-5">
               <div>
                 <label htmlFor="mallName" className="mb-2 block text-sm font-semibold">
                   Shopping Mall <span className="text-red-500">*</span>
@@ -547,11 +626,11 @@ async function handleDelete(id: string) {
                   placeholder="e.g. Pavilion Kuala Lumpur"
                   value={mallName}
                   onChange={(event) => setMallName(event.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="floor" className="mb-2 block text-sm font-semibold">
                     Parking Floor <span className="text-red-500">*</span>
@@ -562,7 +641,7 @@ async function handleDelete(id: string) {
                     placeholder="e.g. P3"
                     value={floor}
                     onChange={(event) => setFloor(event.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                   />
                 </div>
 
@@ -576,7 +655,7 @@ async function handleDelete(id: string) {
                     placeholder="e.g. Orange"
                     value={zone}
                     onChange={(event) => setZone(event.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                   />
                 </div>
               </div>
@@ -591,7 +670,7 @@ async function handleDelete(id: string) {
                   placeholder="e.g. A-128"
                   value={bay}
                   onChange={(event) => setBay(event.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 
@@ -605,7 +684,7 @@ async function handleDelete(id: string) {
                   placeholder="e.g. Near the lift, beside the red pillar..."
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
-                  className="w-full resize-none rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 
@@ -643,7 +722,7 @@ async function handleDelete(id: string) {
                     <img
                       src={photoPreview}
                       alt="Parking location preview"
-                      className="h-48 w-full rounded-xl border object-cover"
+                      className="h-40 w-full rounded-xl border object-cover sm:h-48"
                     />
 
                     <button
@@ -675,7 +754,7 @@ async function handleDelete(id: string) {
               <button
                 type="submit"
                 disabled={!loaded || !userId || !!activeParking}
-                className="w-full rounded-xl bg-blue-600 px-5 py-3.5 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-400"
+                className="w-full rounded-xl bg-blue-600 px-5 py-4 text-base font-semibold text-white transition hover:bg-blue-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-400 sm:py-3.5"
               >
                 {!userId
                 ? "Login to Save Parking"
@@ -772,7 +851,7 @@ async function handleDelete(id: string) {
                       <img
                         src={photoUrls[activeParking.id]}
                         alt="Your saved parking location"
-                        className="h-48 w-full rounded-xl border object-cover"
+                        className="h-40 w-full rounded-xl border object-cover sm:h-48"
                       />
                   </div>
                   )}

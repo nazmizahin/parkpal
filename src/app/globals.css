@@ -1,15 +1,64 @@
 @import "tailwindcss";
 
+/* Apply consistent sizing to all elements */
 * {
   box-sizing: border-box;
 }
 
+/* Smooth scrolling */
 html {
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
 }
 
+/* Main page styling */
 body {
   margin: 0;
+  min-height: 100vh;
   background: #f8fafc;
   font-family: Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Prevent images from overflowing their containers */
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Improve mobile form usability */
+input,
+textarea,
+select,
+button {
+  font: inherit;
+}
+
+/* Improve touch interaction on mobile devices */
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Avoid horizontal overflow on small screens */
+html,
+body {
+  width: 100%;
+  overflow-x: hidden;
+}
+
+/* Responsive improvements for smaller screens */
+@media (max-width: 640px) {
+  body {
+    font-size: 15px;
+  }
+
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
 }
