@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import RegisterSW from "./components/RegisterSW";
 
 type ParkingRecord = {
   id: string;
@@ -465,6 +466,7 @@ async function handleDelete(id: string) {
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
+      <RegisterSW />
       {/* Navigation */}
 <nav className="border-b border-slate-200 bg-white">
   <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-5 sm:py-4">
