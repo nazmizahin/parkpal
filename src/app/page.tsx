@@ -14,6 +14,7 @@ type ParkingRecord = {
   notes: string;
   parkedAt: string;
   completedAt?: string;
+  photoPath: string | null;
 };
 
 type ParkingRow = {
@@ -26,6 +27,7 @@ type ParkingRow = {
   notes: string | null;
   parked_at: string;
   completed_at: string | null;
+  photo_path: string | null;
 };
 
 function convertParkingRow(row: ParkingRow): ParkingRecord {
@@ -38,6 +40,7 @@ function convertParkingRow(row: ParkingRow): ParkingRecord {
     notes: row.notes ?? "",
     parkedAt: row.parked_at,
     completedAt: row.completed_at ?? undefined,
+    photoPath: row.photo_path,
   };
 }
 
@@ -57,6 +60,7 @@ export default function Home() {
 
   const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
 
   const [error, setError] = useState("");
 
@@ -173,6 +177,51 @@ export default function Home() {
       }
     };
   }, [photoPreview]);
+
+  // Generate temporary URLs for private parking photos.
+useEffect(() => {
+  let active = true;
+
+  async function loadPhotoUrls() {
+    const recordsWithPhotos = records.filter(
+      (record) => record.photoPath
+    );
+
+    const entries = await Promise.all(
+      recordsWithPhotos.map(async (record) => {
+        const { data, error } = await supabase.storage
+          .from("parking-photos")
+          .createSignedUrl(record.photoPath!, 3600);
+
+        if (error || !data) {
+          console.error("Unable to load parking photo:", error);
+          return null;
+        }
+
+        return [record.id, data.signedUrl] as const;
+      })
+    );
+
+    if (active) {
+      setPhotoUrls(
+        Object.fromEntries(
+          entries.filter(
+            (entry): entry is readonly [string, string] =>
+              entry !== null
+          )
+        )
+      );
+    }
+  }
+
+  if (records.length > 0) {
+    void loadPhotoUrls();
+  }
+
+  return () => {
+    active = false;
+  };
+}, [records]);
 
 
   const activeParking = records.find(
@@ -684,6 +733,20 @@ if (error) {
                     </p>
                   </div>
 
+                  {activeParking.photoPath && photoUrls[activeParking.id] && (
+                    <div className="mt-4">
+                      <p className="mb-2 text-sm font-medium text-gray-700">
+                        Your Parking Photo
+                      </p>
+
+                      <img
+                        src={photoUrls[activeParking.id]}
+                        alt="Your saved parking location"
+                        className="h-48 w-full rounded-xl border object-cover"
+                      />
+                  </div>
+                  )}
+
                   <button
                     onClick={() => handleComplete(activeParking.id)}
                     className="mt-5 w-full rounded-xl border border-green-600 px-4 py-3 font-semibold text-green-700 transition hover:bg-green-50"
@@ -768,6 +831,14 @@ if (error) {
                       </p>
                     )}
                   </div>
+
+                  {record.photoPath && photoUrls[record.id] && (
+                    <img
+                      src={photoUrls[record.id]}
+                      alt="Parking location"
+                      className="mt-3 h-40 w-full rounded-xl border object-cover"
+                    />
+                  )}
 
                   <button
                     onClick={() => handleDelete(record.id)}
