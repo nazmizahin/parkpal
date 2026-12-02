@@ -353,13 +353,20 @@ if (error) {
   );
 }
 
-  async function handleDelete(id: string) {
+  
+async function handleDelete(id: string) {
   const confirmed = window.confirm(
     "Are you sure you want to delete this parking record?"
   );
 
   if (!confirmed || !userId) return;
 
+  // Find the parking record to get its photo path
+  const recordToDelete = records.find(
+    (record) => record.id === id
+  );
+
+  // Delete the parking record from Supabase
   const { error } = await supabase
     .from("parking_sessions")
     .delete()
@@ -371,10 +378,33 @@ if (error) {
     return;
   }
 
-  setRecords((previous) =>
-    previous.filter((record) => record.id !== id)
+  // Delete its photo from Supabase Storage, if one exists
+  if (recordToDelete?.photoPath) {
+    const { error: photoError } = await supabase.storage
+      .from("parking-photos")
+      .remove([recordToDelete.photoPath]);
+
+    if (photoError) {
+      console.error("Photo deletion failed:", photoError);
+      setError(
+        `Parking record deleted, but photo deletion failed: ${photoError.message}`
+      );
+    }
+  }
+
+  // Remove the record from the displayed list
+  setRecords((previousRecords) =>
+    previousRecords.filter((record) => record.id !== id)
   );
+
+  // Remove its signed photo URL from the local state
+  setPhotoUrls((previousUrls) => {
+    const updatedUrls = { ...previousUrls };
+    delete updatedUrls[id];
+    return updatedUrls;
+  });
 }
+
 
   function handlePhotoChange(
   event: React.ChangeEvent<HTMLInputElement>
