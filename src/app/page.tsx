@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { supabase } from "@/lib/supabase";
 
 type ParkingRecord = {
   id: string;
@@ -15,12 +16,38 @@ type ParkingRecord = {
   completedAt?: string;
 };
 
-const STORAGE_KEY = "parkpal-parking-records";
+type ParkingRow = {
+  id: string;
+  user_id: string;
+  mall_name: string;
+  parking_floor: string;
+  parking_zone: string;
+  parking_bay: string;
+  notes: string | null;
+  parked_at: string;
+  completed_at: string | null;
+};
+
+function convertParkingRow(row: ParkingRow): ParkingRecord {
+  return {
+    id: row.id,
+    mallName: row.mall_name,
+    floor: row.parking_floor,
+    zone: row.parking_zone,
+    bay: row.parking_bay,
+    notes: row.notes ?? "",
+    parkedAt: row.parked_at,
+    completedAt: row.completed_at ?? undefined,
+  };
+}
 
 export default function Home() {
   const [records, setRecords] = useState<ParkingRecord[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+
+  const [userId, setUserId] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
 
   const [mallName, setMallName] = useState("");
   const [floor, setFloor] = useState("");
@@ -30,27 +57,99 @@ export default function Home() {
 
   const [error, setError] = useState("");
 
-  // Load saved parking records when the page opens.
-  useEffect(() => {
-    const savedRecords = localStorage.getItem(STORAGE_KEY);
+  async function handleLogout() {
+  const { error } = await supabase.auth.signOut();
 
-    if (savedRecords) {
-      try {
-        setRecords(JSON.parse(savedRecords));
-      } catch {
-        setRecords([]);
-      }
+  if (error) {
+    setError(error.message);
+    return;
+  }
+
+  window.location.href = "/login";
+  }
+
+  // Load the logged-in user's parking records from Supabase.
+  useEffect(() => {
+  let active = true;
+
+  async function loadRecords(id: string) {
+    const { data, error } = await supabase
+      .from("parking_sessions")
+      .select("*")
+      .eq("user_id", id)
+      .order("parked_at", { ascending: false });
+
+    if (!active) return;
+
+    if (error) {
+      setError(error.message);
+      setRecords([]);
+    } else {
+      setRecords(
+        (data ?? []).map((row) =>
+          convertParkingRow(row as ParkingRow)
+        )
+      );
     }
 
     setLoaded(true);
-  }, []);
+  }
 
-  // Save records whenever they change.
-  useEffect(() => {
-    if (loaded) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+  async function loadSession() {
+    const { data, error } = await supabase.auth.getSession();
+
+    if (!active) return;
+
+    if (error) {
+      setError(error.message);
+      setLoaded(true);
+      return;
     }
-  }, [records, loaded]);
+
+    const session = data.session;
+
+    setUserId(session?.user.id ?? null);
+    setUserEmail(session?.user.email ?? null);
+
+    if (session) {
+      await loadRecords(session.user.id);
+    } else {
+      setRecords([]);
+      setLoaded(true);
+    }
+  }
+
+  const {
+    data: { subscription },
+  } = supabase.auth.onAuthStateChange((_event, session) => {
+    if (!active) return;
+
+    setUserId(session?.user.id ?? null);
+    setUserEmail(session?.user.email ?? null);
+
+    if (session) {
+      setLoaded(false);
+
+      // Defer the database request until after the auth callback.
+      window.setTimeout(() => {
+        if (active) {
+          void loadRecords(session.user.id);
+        }
+      }, 0);
+    } else {
+      setRecords([]);
+      setLoaded(true);
+    }
+  });
+
+  void loadSession();
+
+  return () => {
+    active = false;
+    subscription.unsubscribe();
+  };
+}, []);
+  
 
   // Refresh the parking timer every 30 seconds.
   useEffect(() => {
@@ -71,66 +170,108 @@ export default function Home() {
     (record) => record.completedAt
   );
 
-  function handleSave(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
+  async function handleSave(event: React.FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  setError("");
 
-    if (!mallName.trim() || !floor.trim() || !zone.trim() || !bay.trim()) {
-      setError("Please complete the mall, floor, zone and parking bay fields.");
-      return;
-    }
+  if (!userId) {
+    setError("Please log in before saving your parking location.");
+    return;
+  }
 
-    if (activeParking) {
-      setError("You already have an active parking session. Complete it before saving another one.");
-      return;
-    }
+  if (!mallName.trim() || !floor.trim() || !zone.trim() || !bay.trim()) {
+    setError("Please complete the mall, floor, zone and parking bay fields.");
+    return;
+  }
 
-    const newRecord: ParkingRecord = {
-      id: crypto.randomUUID(),
-      mallName: mallName.trim(),
-      floor: floor.trim(),
-      zone: zone.trim(),
-      bay: bay.trim(),
+  if (activeParking) {
+    setError("You already have an active parking session. Complete it before saving another one.");
+    return;
+  }
+
+  const { data, error } = await supabase
+    .from("parking_sessions")
+    .insert({
+      user_id: userId,
+      mall_name: mallName.trim(),
+      parking_floor: floor.trim(),
+      parking_zone: zone.trim(),
+      parking_bay: bay.trim(),
       notes: notes.trim(),
-      parkedAt: new Date().toISOString(),
-    };
+    })
+    .select("*")
+    .single();
 
-    setRecords((previous) => [newRecord, ...previous]);
-
-    setMallName("");
-    setFloor("");
-    setZone("");
-    setBay("");
-    setNotes("");
+  if (error) {
+    setError(error.message);
+    return;
   }
 
-  function handleComplete(id: string) {
-    const confirmed = window.confirm(
-      "Have you collected your car and want to complete this parking session?"
-    );
+  setRecords((previous) => [
+    convertParkingRow(data as ParkingRow),
+    ...previous,
+  ]);
 
-    if (!confirmed) return;
+  setMallName("");
+  setFloor("");
+  setZone("");
+  setBay("");
+  setNotes("");
+}
 
-    setRecords((previous) =>
-      previous.map((record) =>
-        record.id === id
-          ? { ...record, completedAt: new Date().toISOString() }
-          : record
-      )
-    );
+  async function handleComplete(id: string) {
+  const confirmed = window.confirm(
+    "Have you collected your car and want to complete this parking session?"
+  );
+
+  if (!confirmed || !userId) return;
+
+  const completedAt = new Date().toISOString();
+
+  const { error } = await supabase
+    .from("parking_sessions")
+    .update({
+      completed_at: completedAt,
+    })
+    .eq("id", id)
+    .eq("user_id", userId);
+
+  if (error) {
+    setError(error.message);
+    return;
   }
 
-  function handleDelete(id: string) {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this parking record?"
-    );
+  setRecords((previous) =>
+    previous.map((record) =>
+      record.id === id
+        ? { ...record, completedAt }
+        : record
+    )
+  );
+}
 
-    if (!confirmed) return;
+  async function handleDelete(id: string) {
+  const confirmed = window.confirm(
+    "Are you sure you want to delete this parking record?"
+  );
 
-    setRecords((previous) =>
-      previous.filter((record) => record.id !== id)
-    );
+  if (!confirmed || !userId) return;
+
+  const { error } = await supabase
+    .from("parking_sessions")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", userId);
+
+  if (error) {
+    setError(error.message);
+    return;
   }
+
+  setRecords((previous) =>
+    previous.filter((record) => record.id !== id)
+  );
+}
 
   function formatDate(date: string) {
     return new Date(date).toLocaleString("en-MY", {
@@ -177,12 +318,27 @@ export default function Home() {
               Your personal parking assistant
             </span>
 
-            <Link 
-              href="/login"
-              className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
-            >
-              Login
+            {userEmail ? (
+              <>
+                <span className="hidden text-sm font-medium text-slate-700 sm:block">
+                  {userEmail}
+                </span>
+
+                <button
+                  onClick={handleLogout}
+                  className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                >
+                  Logout
+                </button>
+              </>
+            ) : (
+              <Link
+                href="/login"
+                className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+              >
+                Login
             </Link>
+            )}
           </div>
         </div>
       </nav>
@@ -298,10 +454,14 @@ export default function Home() {
 
               <button
                 type="submit"
-                disabled={!loaded || !!activeParking}
+                disabled={!loaded || !userId || !!activeParking}
                 className="w-full rounded-xl bg-blue-600 px-5 py-3.5 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-400"
               >
-                {activeParking ? "Complete Current Parking First" : "Save Parking Location"}
+                {!userId
+                ? "Login to Save Parking"
+                : activeParking
+                  ? "Complete Current Parking First"
+                  : "Save Parking Location"}
               </button>
 
               <p className="text-xs text-slate-400">
