@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 type ParkingRecord = {
   id: string;
@@ -19,7 +20,7 @@ const STORAGE_KEY = "parkpal-parking-records";
 export default function Home() {
   const [records, setRecords] = useState<ParkingRecord[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [currentTime, setCurrentTime] = useState(Date.now());
+  const [currentTime, setCurrentTime] = useState(0);
 
   const [mallName, setMallName] = useState("");
   const [floor, setFloor] = useState("");
@@ -53,6 +54,8 @@ export default function Home() {
 
   // Refresh the parking timer every 30 seconds.
   useEffect(() => {
+    setCurrentTime(Date.now());
+
     const timer = setInterval(() => {
       setCurrentTime(Date.now());
     }, 30000);
@@ -159,18 +162,28 @@ export default function Home() {
       {/* Navigation */}
       <nav className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
-          <a href="#" className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-2">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-xl text-white">
               P
             </span>
+
             <span className="text-xl font-bold tracking-tight">
               Park<span className="text-blue-600">Pal</span>
             </span>
-          </a>
+          </Link>
 
-          <span className="text-sm font-medium text-slate-500">
-            Your personal parking assistant
-          </span>
+          <div className="flex items-center gap-4">
+            <span className="hidden text-sm font-medium text-slate-500 sm:block">
+              Your personal parking assistant
+            </span>
+
+            <Link 
+              href="/login"
+              className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+            >
+              Login
+            </Link>
+          </div>
         </div>
       </nav>
 
